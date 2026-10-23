@@ -1,3 +1,4 @@
+
 package com.payflow.customer.controller;
 
 import com.payflow.customer.dto.CreateCustomerRequest;
@@ -21,12 +22,10 @@ public class CustomerController {
 
     @PostMapping
     public ResponseEntity<CustomerResponse> createCustomer(
-            @Valid @RequestBody CreateCustomerRequest request,
-            @RequestParam Long companyId
+            @Valid @RequestBody CreateCustomerRequest request
     ) {
-
         CustomerResponse response =
-                customerService.createCustomer(request, companyId);
+                customerService.createCustomer(request);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -34,48 +33,40 @@ public class CustomerController {
     }
 
     @GetMapping
-    public ResponseEntity<List<CustomerResponse>> getCustomers(
-            @RequestParam Long companyId
-    ) {
-
+    public ResponseEntity<List<CustomerResponse>> getCustomers() {
         List<CustomerResponse> customers =
-                customerService.getCustomers(companyId);
+                customerService.getCustomers();
 
         return ResponseEntity.ok(customers);
     }
+
     @PutMapping("/{customerId}")
     public ResponseEntity<CustomerResponse> updateCustomer(
             @PathVariable Long customerId,
             @Valid @RequestBody UpdateCustomerRequest request
     ) {
-
         CustomerResponse response =
                 customerService.updateCustomer(customerId, request);
 
         return ResponseEntity.ok(response);
     }
 
-
     @PatchMapping("/{customerId}/status")
     public ResponseEntity<CustomerResponse> updateStatus(
             @PathVariable Long customerId,
             @RequestParam boolean enabled
     ) {
-
         CustomerResponse response =
                 customerService.updateStatus(customerId, enabled);
 
         return ResponseEntity.ok(response);
     }
 
-
     @DeleteMapping("/{customerId}")
     public ResponseEntity<Void> deleteCustomer(
             @PathVariable Long customerId
     ) {
-
         customerService.deleteCustomer(customerId);
-
         return ResponseEntity.noContent().build();
     }
 }

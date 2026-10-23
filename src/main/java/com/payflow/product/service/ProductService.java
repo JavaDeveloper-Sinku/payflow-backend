@@ -1,6 +1,7 @@
 
 package com.payflow.product.service;
 
+import com.payflow.auth.service.CurrentUserService;
 import com.payflow.company.entity.Company;
 import com.payflow.company.repository.CompanyRepository;
 import com.payflow.product.dto.CreateProductRequest;
@@ -8,7 +9,7 @@ import com.payflow.product.dto.ProductResponse;
 import com.payflow.product.dto.UpdateProductRequest;
 import com.payflow.product.entity.Product;
 import com.payflow.product.repository.ProductRepository;
-
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,24 +18,17 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class ProductService {
 
     private final ProductRepository productRepository;
     private final CompanyRepository companyRepository;
-
-    public ProductService(
-            ProductRepository productRepository,
-            CompanyRepository companyRepository
-    ) {
-        this.productRepository = productRepository;
-        this.companyRepository = companyRepository;
-    }
+    private final CurrentUserService currentUserService;
 
     @Transactional
-    public ProductResponse createProduct(
-            Long companyId,
-            CreateProductRequest request
-    ) {
+    public ProductResponse createProduct(CreateProductRequest request) {
+        Long companyId = currentUserService.getCurrentCompanyId();
+
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Company not found"
@@ -51,12 +45,8 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> getProducts(Long companyId) {
-        if (!companyRepository.existsById(companyId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Company not found"
-            );
-        }
+    public List<ProductResponse> getProducts() {
+        Long companyId = currentUserService.getCurrentCompanyId();
 
         return productRepository.findByCompany_Id(companyId)
                 .stream()
@@ -66,10 +56,10 @@ public class ProductService {
 
     @Transactional
     public ProductResponse updateProduct(
-            Long companyId,
             Long productId,
             UpdateProductRequest request
     ) {
+        Long companyId = currentUserService.getCurrentCompanyId();
         Product product = findProduct(companyId, productId);
 
         product.setName(request.getName().trim());
@@ -80,19 +70,22 @@ public class ProductService {
 
     @Transactional
     public ProductResponse updateStatus(
-            Long companyId,
             Long productId,
             boolean enabled
     ) {
+        Long companyId = currentUserService.getCurrentCompanyId();
         Product product = findProduct(companyId, productId);
+
         product.setEnabled(enabled);
 
         return toResponse(productRepository.save(product));
     }
 
     @Transactional
-    public void deleteProduct(Long companyId, Long productId) {
+    public void deleteProduct(Long productId) {
+        Long companyId = currentUserService.getCurrentCompanyId();
         Product product = findProduct(companyId, productId);
+
         productRepository.delete(product);
     }
 

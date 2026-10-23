@@ -5,9 +5,8 @@ import com.payflow.plan.dto.CreatePlanRequest;
 import com.payflow.plan.dto.PlanResponse;
 import com.payflow.plan.dto.UpdatePlanRequest;
 import com.payflow.plan.service.PlanService;
-
 import jakarta.validation.Valid;
-
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,13 +14,10 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/plans")
+@RequiredArgsConstructor
 public class PlanController {
 
     private final PlanService planService;
-
-    public PlanController(PlanService planService) {
-        this.planService = planService;
-    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

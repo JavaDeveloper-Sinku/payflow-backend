@@ -1,3 +1,4 @@
+
 package com.payflow.auth.service;
 
 import com.payflow.auth.dto.LoginRequest;
@@ -19,32 +20,28 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AuthService {
 
-
     private final UserRepository userRepository;
     private final CompanyRepository companyRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
 
-        // 1. Check password confirmation
         if (!request.getPassword().equals(request.getConfirmPassword())) {
             throw new RuntimeException("Passwords do not match");
         }
 
-        // 2. Check email already exists
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new RuntimeException("Email already registered");
         }
 
-        // 3. Create company
         Company company = Company.builder()
                 .name(request.getCompanyName())
                 .build();
 
         Company savedCompany = companyRepository.save(company);
 
-        // 4. Create owner user
         User user = User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
@@ -56,7 +53,6 @@ public class AuthService {
 
         User savedUser = userRepository.save(user);
 
-        // 5. Return response
         return RegisterResponse.builder()
                 .userId(savedUser.getId())
                 .name(savedUser.getName())
@@ -66,22 +62,21 @@ public class AuthService {
                 .build();
     }
 
-
     public LoginResponse login(LoginRequest request) {
 
-        // 1. Find user by email
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("Invalid email or password"));
+                .orElseThrow(() ->
+                        new RuntimeException("Invalid email or password"));
 
-        // 2. Check password
         if (!passwordEncoder.matches(
                 request.getPassword(),
-                user.getPassword()
-        )) {
+                user.getPassword())) {
             throw new RuntimeException("Invalid email or password");
         }
 
-        // 3. Return login response
+        // Generate JWT using the user's email as the subject
+        String token = jwtService.generateToken(user.getEmail());
+
         return LoginResponse.builder()
                 .userId(user.getId())
                 .name(user.getName())
@@ -89,7 +84,8 @@ public class AuthService {
                 .companyId(user.getCompany().getId())
                 .companyName(user.getCompany().getName())
                 .role(user.getRole().name())
+                .accessToken(token)
+                .tokenType("Bearer")
                 .build();
     }
-
 }

@@ -1,9 +1,11 @@
+
 package com.payflow.auth.controller;
 
 import com.payflow.auth.dto.CreateTeamMemberRequest;
 import com.payflow.auth.dto.TeamMemberResponse;
 import com.payflow.auth.dto.UpdateTeamMemberRequest;
 import com.payflow.auth.service.TeamMemberService;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -21,12 +23,10 @@ public class TeamMemberController {
 
     @PostMapping
     public ResponseEntity<TeamMemberResponse> createTeamMember(
-            @Valid @RequestBody CreateTeamMemberRequest request,
-            @RequestParam Long companyId
+            @Valid @RequestBody CreateTeamMemberRequest request
     ) {
-
         TeamMemberResponse response =
-                teamMemberService.createTeamMember(request, companyId);
+                teamMemberService.createTeamMember(request);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -34,12 +34,9 @@ public class TeamMemberController {
     }
 
     @GetMapping
-    public ResponseEntity<List<TeamMemberResponse>> getTeamMembers(
-            @RequestParam Long companyId
-    ) {
-
+    public ResponseEntity<List<TeamMemberResponse>> getTeamMembers() {
         List<TeamMemberResponse> teamMembers =
-                teamMemberService.getTeamMembers(companyId);
+                teamMemberService.getTeamMembers();
 
         return ResponseEntity.ok(teamMembers);
     }
@@ -49,20 +46,17 @@ public class TeamMemberController {
             @PathVariable Long userId,
             @RequestParam boolean enabled
     ) {
-
         TeamMemberResponse response =
                 teamMemberService.updateStatus(userId, enabled);
 
         return ResponseEntity.ok(response);
     }
 
-
     @PutMapping("/{userId}")
     public ResponseEntity<TeamMemberResponse> updateTeamMember(
             @PathVariable Long userId,
             @Valid @RequestBody UpdateTeamMemberRequest request
     ) {
-
         TeamMemberResponse response =
                 teamMemberService.updateTeamMember(userId, request);
 
@@ -73,10 +67,8 @@ public class TeamMemberController {
     public ResponseEntity<Void> deleteTeamMember(
             @PathVariable Long userId
     ) {
-
         teamMemberService.deleteTeamMember(userId);
 
         return ResponseEntity.noContent().build();
     }
-
 }

@@ -15,4 +15,6 @@ public class TeamMemberResponse {
     private String role;
     private String companyName;
     private boolean enabled;
+
+    private String temporaryPassword;
 }

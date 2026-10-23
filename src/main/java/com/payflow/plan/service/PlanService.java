@@ -1,6 +1,7 @@
 
 package com.payflow.plan.service;
 
+import com.payflow.auth.service.CurrentUserService;
 import com.payflow.plan.dto.CreatePlanRequest;
 import com.payflow.plan.dto.PlanResponse;
 import com.payflow.plan.dto.UpdatePlanRequest;
@@ -8,7 +9,7 @@ import com.payflow.plan.entity.Plan;
 import com.payflow.plan.repository.PlanRepository;
 import com.payflow.product.entity.Product;
 import com.payflow.product.repository.ProductRepository;
-
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,28 +18,19 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class PlanService {
 
     private final PlanRepository planRepository;
     private final ProductRepository productRepository;
-
-    public PlanService(
-            PlanRepository planRepository,
-            ProductRepository productRepository
-    ) {
-        this.planRepository = planRepository;
-        this.productRepository = productRepository;
-    }
+    private final CurrentUserService currentUserService;
 
     @Transactional
     public PlanResponse createPlan(
             Long productId,
             CreatePlanRequest request
     ) {
-        Product product = productRepository.findById(productId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Product not found"
-                ));
+        Product product = findProductForCurrentCompany(productId);
 
         Plan plan = Plan.builder()
                 .product(product)
@@ -54,11 +46,7 @@ public class PlanService {
 
     @Transactional(readOnly = true)
     public List<PlanResponse> getPlans(Long productId) {
-        if (!productRepository.existsById(productId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Product not found"
-            );
-        }
+        findProductForCurrentCompany(productId);
 
         return planRepository.findByProduct_Id(productId)
                 .stream()
@@ -100,7 +88,21 @@ public class PlanService {
         planRepository.delete(plan);
     }
 
+    private Product findProductForCurrentCompany(Long productId) {
+        Long companyId = currentUserService.getCurrentCompanyId();
+
+        return productRepository
+                .findByIdAndCompany_Id(productId, companyId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Product not found for this company"
+                ));
+    }
+
     private Plan findPlan(Long productId, Long planId) {
+        // First verify that the product belongs to the logged-in company.
+        findProductForCurrentCompany(productId);
+
         return planRepository.findByIdAndProduct_Id(planId, productId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,

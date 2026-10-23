@@ -1,3 +1,4 @@
+
 package com.payflow.auth.service;
 
 import com.payflow.auth.dto.CreateTeamMemberRequest;
@@ -7,9 +8,13 @@ import com.payflow.auth.entity.User;
 import com.payflow.auth.repository.UserRepository;
 import com.payflow.company.entity.Company;
 import com.payflow.company.repository.CompanyRepository;
+
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -21,29 +26,30 @@ public class TeamMemberService {
     private final UserRepository userRepository;
     private final CompanyRepository companyRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CurrentUserService currentUserService;
 
-    public TeamMemberResponse createTeamMember(
-            CreateTeamMemberRequest request,
-            Long companyId
-    ) {
+    @Transactional
+    public TeamMemberResponse createTeamMember(CreateTeamMemberRequest request) {
+        User currentUser = requireTeamManagementPermission();
 
-        // 1. Check email
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email already registered");
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Email already registered"
+            );
         }
 
-        // 2. Find company
+        validateAssignableRole(currentUser, request.getRole().name());
+
+        Long companyId = currentUserService.getCurrentCompanyId();
+
         Company company = companyRepository.findById(companyId)
-                .orElseThrow(() ->
-                        new RuntimeException("Company not found")
-                );
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Company not found"
+                ));
 
-        // 3. Generate temporary password
-        String temporaryPassword = UUID.randomUUID()
-                .toString()
-                .substring(0, 8);
+        String temporaryPassword =
+                UUID.randomUUID().toString().substring(0, 12);
 
-        // 4. Create team member
         User user = User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
@@ -55,107 +61,150 @@ public class TeamMemberService {
 
         User savedUser = userRepository.save(user);
 
-        // 5. Return response
+
+        // Add a secure invitation/reset-password flow before production use.
+        TeamMemberResponse response = toResponse(savedUser);
+
         return TeamMemberResponse.builder()
-                .userId(savedUser.getId())
-                .name(savedUser.getName())
-                .email(savedUser.getEmail())
-                .role(savedUser.getRole().name())
-                .companyName(company.getName())
-                .enabled(savedUser.isEnabled())
+                .userId(response.getUserId())
+                .name(response.getName())
+                .email(response.getEmail())
+                .role(response.getRole())
+                .companyName(response.getCompanyName())
+                .enabled(response.isEnabled())
+                .temporaryPassword(temporaryPassword)
                 .build();
     }
 
-    public List<TeamMemberResponse> getTeamMembers(Long companyId) {
+    @Transactional(readOnly = true)
+    public List<TeamMemberResponse> getTeamMembers() {
+        requireTeamManagementPermission();
 
-        // 1. Check company exists
-        Company company = companyRepository.findById(companyId)
-                .orElseThrow(() ->
-                        new RuntimeException("Company not found")
-                );
+        Long companyId = currentUserService.getCurrentCompanyId();
 
-        // 2. Find all users of company
-        List<User> users = userRepository.findAll()
+        return userRepository.findByCompany_Id(companyId)
                 .stream()
-                .filter(user -> user.getCompany().getId().equals(companyId))
-                .toList();
-
-        // 3. Convert User → TeamMemberResponse
-        return users.stream()
-                .map(user -> TeamMemberResponse.builder()
-                        .userId(user.getId())
-                        .name(user.getName())
-                        .email(user.getEmail())
-                        .role(user.getRole().name())
-                        .companyName(company.getName())
-                        .enabled(user.isEnabled())
-                        .build()
-                )
+                .map(this::toResponse)
                 .toList();
     }
 
-    public TeamMemberResponse updateStatus(Long userId, boolean enabled) {
+    @Transactional
+    public TeamMemberResponse updateStatus(
+            Long userId,
+            boolean enabled
+    ) {
+        User currentUser = requireTeamManagementPermission();
+        User user = findTeamMemberForCurrentCompany(userId);
 
-        User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new RuntimeException("Team member not found")
-                );
+        if (user.getId().equals(currentUser.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "You cannot change your own account status"
+            );
+        }
 
         user.setEnabled(enabled);
 
-        User updatedUser = userRepository.save(user);
-
-        return TeamMemberResponse.builder()
-                .userId(updatedUser.getId())
-                .name(updatedUser.getName())
-                .email(updatedUser.getEmail())
-                .role(updatedUser.getRole().name())
-                .companyName(updatedUser.getCompany().getName())
-                .enabled(updatedUser.isEnabled())
-                .build();
+        return toResponse(userRepository.save(user));
     }
 
+    @Transactional
     public TeamMemberResponse updateTeamMember(
             Long userId,
             UpdateTeamMemberRequest request
     ) {
+        User currentUser = requireTeamManagementPermission();
+        User user = findTeamMemberForCurrentCompany(userId);
 
-        User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new RuntimeException("Team member not found")
-                );
+        if (user.getId().equals(currentUser.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "You cannot update your own team role here"
+            );
+        }
 
-        // Check if email is changed and already belongs to another user
         if (!user.getEmail().equals(request.getEmail())
                 && userRepository.existsByEmail(request.getEmail())) {
-
-            throw new RuntimeException("Email already registered");
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Email already registered"
+            );
         }
+
+        validateAssignableRole(currentUser, request.getRole().name());
 
         user.setName(request.getName());
         user.setEmail(request.getEmail());
         user.setRole(request.getRole());
 
-        User updatedUser = userRepository.save(user);
-
-        return TeamMemberResponse.builder()
-                .userId(updatedUser.getId())
-                .name(updatedUser.getName())
-                .email(updatedUser.getEmail())
-                .role(updatedUser.getRole().name())
-                .companyName(updatedUser.getCompany().getName())
-                .enabled(updatedUser.isEnabled())
-                .build();
+        return toResponse(userRepository.save(user));
     }
 
+    @Transactional
     public void deleteTeamMember(Long userId) {
+        User currentUser = requireTeamManagementPermission();
+        User user = findTeamMemberForCurrentCompany(userId);
 
-        User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new RuntimeException("Team member not found")
-                );
+        if (user.getId().equals(currentUser.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "You cannot delete your own account"
+            );
+        }
 
         userRepository.delete(user);
     }
 
+    private User requireTeamManagementPermission() {
+        User currentUser = currentUserService.getCurrentUser();
+        String role = currentUser.getRole().name();
+
+        if (!role.equals("OWNER") && !role.equals("ADMIN")) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You do not have permission to manage team members"
+            );
+        }
+
+        return currentUser;
+    }
+
+    private void validateAssignableRole(
+            User currentUser,
+            String requestedRole
+    ) {
+        if (requestedRole.equals("OWNER")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "OWNER role cannot be assigned through team management"
+            );
+        }
+
+        if (requestedRole.equals("ADMIN")
+                && !currentUser.getRole().name().equals("OWNER")) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only the company owner can assign the ADMIN role"
+            );
+        }
+    }
+
+    private User findTeamMemberForCurrentCompany(Long userId) {
+        Long companyId = currentUserService.getCurrentCompanyId();
+
+        return userRepository.findByIdAndCompany_Id(userId, companyId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Team member not found"
+                ));
+    }
+
+    private TeamMemberResponse toResponse(User user) {
+        return TeamMemberResponse.builder()
+                .userId(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .role(user.getRole().name())
+                .companyName(user.getCompany().getName())
+                .enabled(user.isEnabled())
+                .build();
+    }
 }

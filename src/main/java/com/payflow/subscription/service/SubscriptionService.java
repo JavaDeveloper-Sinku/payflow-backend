@@ -1,6 +1,7 @@
 
 package com.payflow.subscription.service;
 
+import com.payflow.auth.service.CurrentUserService;
 import com.payflow.customer.entity.Customer;
 import com.payflow.customer.repository.CustomerRepository;
 import com.payflow.plan.entity.Plan;
@@ -11,6 +12,7 @@ import com.payflow.subscription.dto.UpdateSubscriptionRequest;
 import com.payflow.subscription.entity.Subscription;
 import com.payflow.subscription.repository.SubscriptionRepository;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,28 +22,22 @@ import java.time.LocalDate;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class SubscriptionService {
 
     private final SubscriptionRepository subscriptionRepository;
     private final CustomerRepository customerRepository;
     private final PlanRepository planRepository;
-
-    public SubscriptionService(
-            SubscriptionRepository subscriptionRepository,
-            CustomerRepository customerRepository,
-            PlanRepository planRepository
-    ) {
-        this.subscriptionRepository = subscriptionRepository;
-        this.customerRepository = customerRepository;
-        this.planRepository = planRepository;
-    }
+    private final CurrentUserService currentUserService;
 
     @Transactional
     public SubscriptionResponse createSubscription(
-            Long companyId,
             CreateSubscriptionRequest request
     ) {
-        Customer customer = customerRepository.findById(request.getCustomerId())
+        Long companyId = currentUserService.getCurrentCompanyId();
+
+        Customer customer = customerRepository
+                .findById(request.getCustomerId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Customer not found"
                 ));
@@ -67,20 +63,21 @@ public class SubscriptionService {
 
         if (!plan.isEnabled()) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Cannot subscribe to a disabled plan"
+                    HttpStatus.BAD_REQUEST,
+                    "Cannot subscribe to a disabled plan"
             );
         }
 
         if (!plan.getProduct().isEnabled()) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Cannot subscribe to a disabled product"
+                    HttpStatus.BAD_REQUEST,
+                    "Cannot subscribe to a disabled product"
             );
         }
 
         LocalDate startDate = request.getStartDate();
-        LocalDate nextBillingDate = calculateNextBillingDate(
-                startDate, plan
-        );
+        LocalDate nextBillingDate =
+                calculateNextBillingDate(startDate, plan);
 
         Subscription subscription = Subscription.builder()
                 .company(customer.getCompany())
@@ -95,7 +92,9 @@ public class SubscriptionService {
     }
 
     @Transactional(readOnly = true)
-    public List<SubscriptionResponse> getSubscriptions(Long companyId) {
+    public List<SubscriptionResponse> getSubscriptions() {
+        Long companyId = currentUserService.getCurrentCompanyId();
+
         return subscriptionRepository.findByCompany_Id(companyId)
                 .stream()
                 .map(this::toResponse)
@@ -103,28 +102,28 @@ public class SubscriptionService {
     }
 
     @Transactional(readOnly = true)
-    public SubscriptionResponse getSubscription(
-            Long companyId,
-            Long subscriptionId
-    ) {
+    public SubscriptionResponse getSubscription(Long subscriptionId) {
+        Long companyId = currentUserService.getCurrentCompanyId();
+
         return toResponse(findSubscription(companyId, subscriptionId));
     }
 
     @Transactional
     public SubscriptionResponse updateStatus(
-            Long companyId,
             Long subscriptionId,
             UpdateSubscriptionRequest request
     ) {
-        Subscription subscription = findSubscription(
-                companyId, subscriptionId
-        );
+        Long companyId = currentUserService.getCurrentCompanyId();
+
+        Subscription subscription =
+                findSubscription(companyId, subscriptionId);
 
         Subscription.SubscriptionStatus newStatus = request.getStatus();
 
         if (subscription.getStatus()
                 == Subscription.SubscriptionStatus.CANCELLED
                 && newStatus != Subscription.SubscriptionStatus.CANCELLED) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "A cancelled subscription cannot be reactivated"
@@ -137,13 +136,11 @@ public class SubscriptionService {
     }
 
     @Transactional
-    public void deleteSubscription(
-            Long companyId,
-            Long subscriptionId
-    ) {
-        Subscription subscription = findSubscription(
-                companyId, subscriptionId
-        );
+    public void deleteSubscription(Long subscriptionId) {
+        Long companyId = currentUserService.getCurrentCompanyId();
+
+        Subscription subscription =
+                findSubscription(companyId, subscriptionId);
 
         subscriptionRepository.delete(subscription);
     }

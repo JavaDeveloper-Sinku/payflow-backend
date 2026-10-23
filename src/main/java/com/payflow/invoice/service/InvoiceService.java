@@ -1,6 +1,7 @@
 
 package com.payflow.invoice.service;
 
+import com.payflow.auth.service.CurrentUserService;
 import com.payflow.invoice.dto.CreateInvoiceRequest;
 import com.payflow.invoice.dto.InvoiceResponse;
 import com.payflow.invoice.dto.UpdateInvoiceStatusRequest;
@@ -9,6 +10,7 @@ import com.payflow.invoice.repository.InvoiceRepository;
 import com.payflow.subscription.entity.Subscription;
 import com.payflow.subscription.repository.SubscriptionRepository;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,26 +18,20 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 @Service
+@RequiredArgsConstructor
 public class InvoiceService {
 
     private final InvoiceRepository invoiceRepository;
     private final SubscriptionRepository subscriptionRepository;
-
-    public InvoiceService(
-            InvoiceRepository invoiceRepository,
-            SubscriptionRepository subscriptionRepository
-    ) {
-        this.invoiceRepository = invoiceRepository;
-        this.subscriptionRepository = subscriptionRepository;
-    }
+    private final CurrentUserService currentUserService;
 
     @Transactional
-    public InvoiceResponse createInvoice(
-            Long companyId,
-            CreateInvoiceRequest request
-    ) {
+    public InvoiceResponse createInvoice(CreateInvoiceRequest request) {
+        Long companyId = currentUserService.getCurrentCompanyId();
+
         if (request.getDueDate().isBefore(request.getIssueDate())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -70,7 +66,9 @@ public class InvoiceService {
     }
 
     @Transactional(readOnly = true)
-    public List<InvoiceResponse> getInvoices(Long companyId) {
+    public List<InvoiceResponse> getInvoices() {
+        Long companyId = currentUserService.getCurrentCompanyId();
+
         return invoiceRepository.findByCompany_Id(companyId)
                 .stream()
                 .map(this::toResponse)
@@ -78,19 +76,19 @@ public class InvoiceService {
     }
 
     @Transactional(readOnly = true)
-    public InvoiceResponse getInvoice(
-            Long companyId,
-            Long invoiceId
-    ) {
+    public InvoiceResponse getInvoice(Long invoiceId) {
+        Long companyId = currentUserService.getCurrentCompanyId();
+
         return toResponse(findInvoice(companyId, invoiceId));
     }
 
     @Transactional
     public InvoiceResponse updateStatus(
-            Long companyId,
             Long invoiceId,
             UpdateInvoiceStatusRequest request
     ) {
+        Long companyId = currentUserService.getCurrentCompanyId();
+
         Invoice invoice = findInvoice(companyId, invoiceId);
         Invoice.InvoiceStatus newStatus = request.getStatus();
 
@@ -108,7 +106,9 @@ public class InvoiceService {
     }
 
     @Transactional
-    public void deleteInvoice(Long companyId, Long invoiceId) {
+    public void deleteInvoice(Long invoiceId) {
+        Long companyId = currentUserService.getCurrentCompanyId();
+
         Invoice invoice = findInvoice(companyId, invoiceId);
         invoiceRepository.delete(invoice);
     }
@@ -129,7 +129,7 @@ public class InvoiceService {
 
         do {
             invoiceNumber = "INV-" + LocalDate.now().getYear()
-                    + "-" + java.util.UUID.randomUUID()
+                    + "-" + UUID.randomUUID()
                     .toString()
                     .substring(0, 8)
                     .toUpperCase();
