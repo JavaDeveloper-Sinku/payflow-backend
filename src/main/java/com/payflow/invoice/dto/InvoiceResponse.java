@@ -1,7 +1,7 @@
 
 package com.payflow.invoice.dto;
 
-import com.payflow.invoice.entity.Invoice.InvoiceStatus;
+import com.payflow.invoice.enums.InvoiceStatus;
 import lombok.Builder;
 import lombok.Getter;
 

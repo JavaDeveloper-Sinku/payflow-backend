@@ -5,6 +5,7 @@ import com.payflow.company.entity.Company;
 import com.payflow.customer.entity.Customer;
 import com.payflow.plan.entity.Plan;
 
+import com.payflow.subscription.enums.SubscriptionStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -65,9 +66,5 @@ public class Subscription {
         updatedAt = LocalDateTime.now();
     }
 
-    public enum SubscriptionStatus {
-        ACTIVE,
-        CANCELLED,
-        EXPIRED
-    }
+
 }

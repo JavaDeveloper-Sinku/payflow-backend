@@ -9,6 +9,8 @@ import com.payflow.invoice.entity.Invoice;
 import com.payflow.invoice.repository.InvoiceRepository;
 import com.payflow.subscription.entity.Subscription;
 import com.payflow.subscription.repository.SubscriptionRepository;
+import com.payflow.invoice.enums.InvoiceStatus;
+
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -57,7 +59,7 @@ public class InvoiceService {
                 .invoiceNumber(invoiceNumber)
                 .amount(subscription.getPlan().getPrice())
                 .currency("INR")
-                .status(Invoice.InvoiceStatus.PENDING)
+                .status(InvoiceStatus.PENDING)
                 .issueDate(request.getIssueDate())
                 .dueDate(request.getDueDate())
                 .build();
@@ -82,6 +84,7 @@ public class InvoiceService {
         return toResponse(findInvoice(companyId, invoiceId));
     }
 
+
     @Transactional
     public InvoiceResponse updateStatus(
             Long invoiceId,
@@ -90,13 +93,23 @@ public class InvoiceService {
         Long companyId = currentUserService.getCurrentCompanyId();
 
         Invoice invoice = findInvoice(companyId, invoiceId);
-        Invoice.InvoiceStatus newStatus = request.getStatus();
+        InvoiceStatus newStatus = request.getStatus();
 
-        if (invoice.getStatus() == Invoice.InvoiceStatus.PAID
-                && newStatus != Invoice.InvoiceStatus.PAID) {
+        if (invoice.getStatus() == InvoiceStatus.PAID) {
+            if (newStatus != InvoiceStatus.PAID) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "A paid invoice cannot be changed to another status"
+                );
+            }
+
+            return toResponse(invoice);
+        }
+
+        if (newStatus == InvoiceStatus.PAID) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "A paid invoice cannot be changed to another status"
+                    "Invoice can only be marked PAID after payment verification"
             );
         }
 
@@ -104,6 +117,8 @@ public class InvoiceService {
 
         return toResponse(invoiceRepository.save(invoice));
     }
+
+
 
     @Transactional
     public void deleteInvoice(Long invoiceId) {

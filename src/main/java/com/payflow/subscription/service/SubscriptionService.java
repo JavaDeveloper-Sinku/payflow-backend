@@ -1,4 +1,3 @@
-
 package com.payflow.subscription.service;
 
 import com.payflow.auth.service.CurrentUserService;
@@ -10,7 +9,10 @@ import com.payflow.subscription.dto.CreateSubscriptionRequest;
 import com.payflow.subscription.dto.SubscriptionResponse;
 import com.payflow.subscription.dto.UpdateSubscriptionRequest;
 import com.payflow.subscription.entity.Subscription;
+import com.payflow.subscription.enums.SubscriptionStatus;
 import com.payflow.subscription.repository.SubscriptionRepository;
+import com.payflow.invoice.dto.CreateInvoiceRequest;
+import com.payflow.invoice.service.InvoiceService;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -30,6 +32,8 @@ public class SubscriptionService {
     private final PlanRepository planRepository;
     private final CurrentUserService currentUserService;
 
+    private final InvoiceService invoiceService;
+
     @Transactional
     public SubscriptionResponse createSubscription(
             CreateSubscriptionRequest request
@@ -39,25 +43,29 @@ public class SubscriptionService {
         Customer customer = customerRepository
                 .findById(request.getCustomerId())
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Customer not found"
+                        HttpStatus.NOT_FOUND,
+                        "Customer not found"
                 ));
 
         if (!customer.getCompany().getId().equals(companyId)) {
             throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Customer not found"
+                    HttpStatus.NOT_FOUND,
+                    "Customer not found"
             );
         }
 
         Plan plan = planRepository.findById(request.getPlanId())
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Plan not found"
+                        HttpStatus.NOT_FOUND,
+                        "Plan not found"
                 ));
 
         Long planCompanyId = plan.getProduct().getCompany().getId();
 
         if (!planCompanyId.equals(companyId)) {
             throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Plan not found"
+                    HttpStatus.NOT_FOUND,
+                    "Plan not found"
             );
         }
 
@@ -76,19 +84,33 @@ public class SubscriptionService {
         }
 
         LocalDate startDate = request.getStartDate();
+
         LocalDate nextBillingDate =
                 calculateNextBillingDate(startDate, plan);
 
+        // 1. Create subscription as PENDING
         Subscription subscription = Subscription.builder()
                 .company(customer.getCompany())
                 .customer(customer)
                 .plan(plan)
-                .status(Subscription.SubscriptionStatus.ACTIVE)
+                .status(SubscriptionStatus.PENDING)
                 .startDate(startDate)
                 .nextBillingDate(nextBillingDate)
                 .build();
 
-        return toResponse(subscriptionRepository.save(subscription));
+        Subscription savedSubscription =
+                subscriptionRepository.save(subscription);
+
+        // 2. Automatically generate invoice
+        CreateInvoiceRequest invoiceRequest = new CreateInvoiceRequest();
+        invoiceRequest.setSubscriptionId(savedSubscription.getId());
+        invoiceRequest.setIssueDate(LocalDate.now());
+        invoiceRequest.setDueDate(LocalDate.now().plusDays(7));
+
+        invoiceService.createInvoice(invoiceRequest);
+
+        // 3. Return subscription response
+        return toResponse(savedSubscription);
     }
 
     @Transactional(readOnly = true)
@@ -118,11 +140,11 @@ public class SubscriptionService {
         Subscription subscription =
                 findSubscription(companyId, subscriptionId);
 
-        Subscription.SubscriptionStatus newStatus = request.getStatus();
+        SubscriptionStatus newStatus = request.getStatus();
 
         if (subscription.getStatus()
-                == Subscription.SubscriptionStatus.CANCELLED
-                && newStatus != Subscription.SubscriptionStatus.CANCELLED) {
+                == SubscriptionStatus.CANCELLED
+                && newStatus != SubscriptionStatus.CANCELLED) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,

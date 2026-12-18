@@ -2,6 +2,7 @@
 package com.payflow.invoice.entity;
 
 import com.payflow.company.entity.Company;
+import com.payflow.invoice.enums.InvoiceStatus;
 import com.payflow.subscription.entity.Subscription;
 
 import jakarta.persistence.*;
@@ -79,10 +80,5 @@ public class Invoice {
         updatedAt = LocalDateTime.now();
     }
 
-    public enum InvoiceStatus {
-        PENDING,
-        PAID,
-        OVERDUE,
-        CANCELLED
-    }
+
 }

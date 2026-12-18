@@ -1,7 +1,7 @@
 
 package com.payflow.subscription.dto;
 
-import com.payflow.subscription.entity.Subscription.SubscriptionStatus;
+import com.payflow.subscription.enums.SubscriptionStatus;
 import lombok.Builder;
 import lombok.Getter;
 
